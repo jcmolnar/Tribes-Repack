@@ -705,6 +705,36 @@ if($DemoCam::distStep == "") $DemoCam::distStep = 5;
 if($DemoCam::seekShort == "") $DemoCam::seekShort = 10;
 if($DemoCam::seekLong == "") $DemoCam::seekLong = 60;
 
+// Demo player stage 2: the on-screen transport bar during playback is native
+// (program\code\demoPlayerHud.cpp) -- Space pause, Left/Right 10 s, Shift/Ctrl+Left/Right
+// or Up/Down 60 s, [ ] or - = speed, Backspace or \ speed 1, Home restart, , . moments,
+// M mouse. Those keys are taken only while a demo plays; the numpad above is untouched.
+// $pref::demoBar 0 turns off the bar AND its keys; $pref::demoBarAlways 1 stops it
+// auto-hiding. Absent = the defaults below.
+if($pref::demoBar == "") $pref::demoBar = 1;
+if($pref::demoBarAlways == "") $pref::demoBarAlways = 0;
+
+// Demo player stage 3: real-time MP4 export (program\code\demoExport.cpp). On the bar:
+// I / O set the in / out marks, E exports the span (E or Escape stops). Console:
+// demoExport(file, startSec, endSec), demoExportStop(), getDemoExportState().
+if($pref::demoExportFps == "") $pref::demoExportFps = 60;              // 24..120, constant frame rate
+if($pref::demoExportMbps == "") $pref::demoExportMbps = 16;            // H.264 Mbps at 1080p60, scaled by size and fps
+if($pref::demoExportAudio == "") $pref::demoExportAudio = 1;           // 0 = video only (no audio stream, no capture)
+if($pref::demoExportCleanFeed == "") $pref::demoExportCleanFeed = 1;   // 1 = bar and REC indicator not in the file
+if($pref::demoExportHardware == "") $pref::demoExportHardware = 1;     // 0 = force the software H.264 encoder
+// Demo player stage 5: OFFLINE export -- the video renders on a fixed demo-time step (every frame
+// exactly 1/fps apart, none dropped, faster than real time when the PC can); audio comes from a
+// separate 1x pass played first. 0 = the real-time export. demoExport's 4th argument
+// ("offline" / "realtime") overrides it per call.
+if($pref::demoExportOffline == "") $pref::demoExportOffline = 1;
+
+// Demo player stage 4: fast seek (engine\Sim\code\netPacketStream.cpp, UNRENDERED CATCH-UP).
+// While a seek runs, each displayed frame also runs extra unrendered client ticks for up to
+// this many ms of wall time (from the frame's start); the screen keeps the bar's "Seeking..."
+// progress up to date once per frame and the seek is silent. 0 = the old one-step-per-frame
+// seek (64x). $pref::demoSeekScale (2..64, default 64) stays the demo:client tick ratio.
+if($pref::demoSeekBudgetMs == "") $pref::demoSeekBudgetMs = 20;        // 0..200
+
 function DemoCam::print(%msg)
 {
 	$centerPrintId++;
