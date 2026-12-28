@@ -44,6 +44,7 @@ $Server::PermaBanMessage = "You were permanently banned";
 $Server::PickupMode = "false";
 $Server::Port = "28001";
 $Server::respawnTime = "2";
+$Server::skiFix = "False";
 $Server::SpoonBots = "0";
 $Server::SpoonBotsLoaded = "1";
 $Server::SpoonBotsMod = "base";

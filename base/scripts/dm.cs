@@ -7,17 +7,19 @@ function Game::clientKilled(%playerId, %killerId)
 {
    if($teamplay)
    {
-      if(%killerId == -1 || %playerId == -1)
+      if(%killerId <= 0 || %playerId <= 0)
       {
          return;
       }
       %kteam = Client::getTeam(%killerId);
       %pteam = Client::getTeam(%playerId);
       
+      if(%kteam < 0 || %kteam >= $numTeams || %pteam < 0 || %pteam >= $numTeams)
+         return;
       if(%kteam == %pteam)
          $teamScore[%kteam] = $teamScore[%kteam] - 1;
       else
-         $teamScore[%kteam] = $teamScore[%kteam] - 1;
+         $teamScore[%kteam] = $teamScore[%kteam] + 1;
       
       DMTEAM::checkMissionObjectives();
    }
@@ -40,7 +42,6 @@ function Game::playerSpawned(%pl, %clientId, %armor)
    if($teamplay)
    {
       DMTEAM::checkMissionObjectives();
-      DMTEAM::echoScores();
    }
 }
 
@@ -157,6 +158,12 @@ function DM::checkMissionObjectives(%playerId)
 
 function DM::missionObjectives()
 {
+   if($teamplay)
+   {
+      for(%team = 0; %team < $numTeams; %team++)
+         DMTEAM::teamMissionObjectives(%team);
+      return;
+   }
 	%numClients = getNumClients();
 	for(%i = 0 ; %i < %numClients ; %i++) 
 		%clientList[%i] = getClientByIndex(%i);
@@ -252,45 +259,47 @@ function DMTEAM::echoScores()
 
 function DMTEAM::checkMissionObjectives()
 {
-   for(%p = 0; %p < $numTeams; %p = %p + 1) 
+   %done = false;
+   for(%p = 0; %p < $numTeams; %p++)
+      if(DMTEAM::teamMissionObjectives(%p))
+         %done = true;
+   if(%done && !$DMTeam::ending)
    {
-	  if(DMTEAM::teamMissionObjectives(%p))
-	     schedule("Server::nextMission();", 0);
+      $DMTeam::ending = true;
+      schedule("Server::nextMission();", 0);
    }
 }
 
 function DMTEAM::teamMissionObjectives(%teamId)
 {
-   %numHighs = 0;
-   %teamName = getTeamName(%teamId);
    %teamScore = $teamScore[%teamId];
-   %highScore = 0;
-  
-   for(%t = 0; %t < $numTeams; %t = %t + 1)
+   Team::setScore(%teamId, "%t\t  " @ %teamScore, %teamScore);
+   %highScore = $teamScore[0];
+   %numHighs = 1;
+   for(%t = 1; %t < $numTeams; %t++)
    {
-	   if(%teamScore > $teamScore[%t]) 
-	   {
-	      %highScore = %teamScore;
-		  %numHighs = %numHighs + 1;
-	   }
-	   else if($teamScore[%t] > %highScore)
-	   {
-		  %highScore = $teamScore[%t];
-		  %numHighs = %numHighs + 1;
-	   }
+      if($teamScore[%t] > %highScore)
+      {
+         %highScore = $teamScore[%t];
+         %numHighs = 1;
+      }
+      else if($teamScore[%t] == %highScore)
+         %numHighs++;
    }
 
-   if(%highScore == $ScoreLimit)
+   // An unset limit means a timed or unlimited game. Zero is the opening
+   // score and must never end a match on the first spawn.
+   %limit = $ScoreLimit;
+   if(%limit == "")
+      %limit = $DMScoreLimit;
+   if((%limit > 0 && %highScore >= %limit) || $timeLimitReached)
    {
-       for(%r = 0; %r < $numTeams; %r = %r + 1)
-       {
-		  if(%teamScore == %highScore)
-             Team::setObjective(%teamId, 2, "~f0Your team is victorious!");
-          else if((%teamScore == %highScore) && (%numHighs > 1)) 
-             Team::setObjective(%teamId, 2, "~f0Your team ended up tied for the lead!");
-          else
-             Team::setObjective(%teamId, 2, "~f0Your team lost!"); 
-       }
+       if(%teamScore != %highScore)
+          Team::setObjective(%teamId, 2, "~f0Your team lost!");
+       else if(%numHighs > 1)
+          Team::setObjective(%teamId, 2, "~f0Your team ended up tied for the lead!");
+       else
+          Team::setObjective(%teamId, 2, "~f0Your team is victorious!");
 
        Team::setObjective(%teamId, 3, "\n");
        //print out all team scores
@@ -307,7 +316,7 @@ function DMTEAM::teamMissionObjectives(%teamId)
    Team::setObjective(%teamId, 4, "Mission Status:"); 													    
    
    
-   if((%teamScore == %highScore) && (%highScore == 0))
+   if(%numHighs == $numTeams && %highScore == 0)
       Team::setObjective(%teamId, 5, "~f0All teams tied at 0.");
    else if((%teamScore == %highScore) && (%numHighs > 1)) 
       Team::setObjective(%teamId, 5, "~f0Your team is Tied for the lead!");
@@ -353,7 +362,8 @@ function Game::refreshClientScore(%clientId)
       Client::setScore(%clientId, "%n\t%t\t" @ %clientId.score  @ "\t%p\t%l", %clientId.score);
    else
       Client::setScore(%clientId, "%n\t " @ %clientId.scoreKills @ "\t  " @ %clientId.scoreDeaths @ "\t  " @ %clientId.ratio @ ".0%\t%p\t %l", %clientId.ratio);
-	DM::missionObjectives();
+   if(!$teamplay)
+      DM::missionObjectives();
 }
 
 
@@ -365,8 +375,13 @@ function Mission::init()
    for(%i = 0; %i < $numTeams; %i++)
       $teamScore[%i] = 0;
 
-   if($teamplay = !($numTeams == 1))
+   $DMTeam::ending = false;
+   $timeLimitReached = false;
+   $teamplay = ($numTeams > 1);
+   if($teamplay)
    {
+      // One announcement loop per mission. A respawn must not start another.
+      schedule("DMTEAM::echoScores();", 40);
       setTeamScoreHeading("Team Name\t\xC8Score");
       setClientScoreHeading("Player Name\t\x78Team\t\xC8Score");
    }

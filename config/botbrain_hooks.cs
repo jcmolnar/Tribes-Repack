@@ -6,6 +6,14 @@
 // pick up a flag. Re-exec'd from C++ (botWorld.cpp) at EVERY mission init, because
 // objectives.cs is re-exec'd per mission and clobbers these bodies.
 //=============================================================================================
+// Query the active mod's inventory tables before choosing a runner's pack.
+function BotBrain::shipShieldAllowed(%armor)
+{
+   if ($InvList[ShieldPack] && $ItemMax[%armor, ShieldPack] > 0)
+      return 1;
+   return 0;
+}
+
 function Flag::onCollision(%this, %object)
 {
    //echo("Flag collision ", %object);
@@ -103,6 +111,7 @@ function Flag::onCollision(%this, %object)
         		   return;
 
         		Player::setItemCount(%object, Flag, 1);
+               BotBrain::GrabEvent(%object, %this, %this.atHome != 0);
         		Player::mountItem(%object, Flag, $FlagSlot, %flagTeam);
         		Item::hide(%this, true);
         		$flagAtHome[1] = false;
